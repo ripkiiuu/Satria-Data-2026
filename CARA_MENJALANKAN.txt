@@ -1,0 +1,126 @@
+================================================================
+  GLUCAST — Cara Menjalankan Sistem
+  Sistem Deteksi Dini Anomali Glikemik berbasis LSTM
+================================================================
+
+PERSIAPAN
+---------
+Pastikan sudah terinstall:
+  - Python 3.12  (C:\Users\ASUS\AppData\Local\Programs\Python\Python312\)
+  - PHP          (cek dengan: php -v)
+  - Library Python: uvicorn, fastapi, tensorflow, pandas, numpy, scikit-learn
+
+Jika belum install library Python, jalankan:
+  pip install uvicorn fastapi tensorflow pandas numpy scikit-learn
+
+
+================================================================
+  LANGKAH 1 — Jalankan Server AI (FastAPI)
+================================================================
+
+Buka Terminal / PowerShell, lalu ketik:
+
+  cd "d:\ABOUT PRIMA\LOMBA\SATRIA DATA"
+
+  C:\Users\ASUS\AppData\Local\Programs\Python\Python312\python.exe -m uvicorn api:app --reload --port 8000
+
+Jika berhasil, akan muncul:
+  INFO:     Uvicorn running on http://127.0.0.1:8000
+
+JANGAN tutup terminal ini selama web digunakan.
+
+
+================================================================
+  LANGKAH 2 — Jalankan Server Web (PHP)
+================================================================
+
+Buka Terminal BARU (jangan tutup Terminal 1), lalu ketik:
+
+  php -S localhost:8080 -t "d:\ABOUT PRIMA\LOMBA\SATRIA DATA\web"
+
+Jika berhasil, akan muncul:
+  PHP Development Server started at http://localhost:8080
+
+JANGAN tutup terminal ini selama web digunakan.
+
+
+================================================================
+  LANGKAH 3 — Buka di Browser
+================================================================
+
+Buka browser (Chrome / Edge / Firefox), ketik di address bar:
+
+  http://localhost:8080
+
+Halaman dashboard GLUCAST akan tampil.
+
+
+================================================================
+  HALAMAN-HALAMAN WEB
+================================================================
+
+  http://localhost:8080/index.php      → Dashboard semua pasien
+  http://localhost:8080/patient.php?id=559  → Detail pasien 559
+  http://localhost:8080/patient.php?id=563  → Detail pasien 563
+  http://localhost:8080/patient.php?id=570  → Detail pasien 570
+  http://localhost:8080/patient.php?id=575  → Detail pasien 575
+  http://localhost:8080/patient.php?id=588  → Detail pasien 588
+  http://localhost:8080/patient.php?id=591  → Detail pasien 591
+  http://localhost:8080/predict.php    → Prediksi manual (input sendiri)
+  http://localhost:8080/about.php      → Tentang sistem & performa model
+
+Cek status API langsung:
+  http://localhost:8000                → Status FastAPI
+
+
+================================================================
+  CARA PREDIKSI MANUAL (untuk pasien baru)
+================================================================
+
+1. Buka http://localhost:8080/predict.php
+2. Masukkan minimal 48 nilai gula darah (4 jam, tiap 5 menit)
+   Contoh format: 120.0, 118.5, 115.0, 112.0, 110.5, ...
+3. Klik tombol "Prediksi Sekarang"
+4. Sistem akan menampilkan prediksi 30 menit ke depan + status risiko
+
+
+================================================================
+  TROUBLESHOOTING
+================================================================
+
+Masalah: "No module named uvicorn"
+Solusi : pip install uvicorn fastapi
+
+Masalah: "php is not recognized"
+Solusi : Install PHP dari https://www.php.net/downloads
+         atau tambahkan PHP ke PATH sistem
+
+Masalah: Web muncul tapi data 0 semua / "Server AI tidak aktif"
+Solusi : Pastikan Terminal 1 (FastAPI) sudah berjalan
+
+Masalah: "Model AI belum dimuat"
+Solusi : Pastikan file glucast_model.keras ada di folder:
+         d:\ABOUT PRIMA\LOMBA\SATRIA DATA\
+         Jalankan FastAPI dengan Python 3.12 (bukan Anaconda)
+
+
+================================================================
+  STRUKTUR FILE PENTING
+================================================================
+
+d:\ABOUT PRIMA\LOMBA\SATRIA DATA\
+  api.py                      ← Server AI (FastAPI + LSTM)
+  glucast_model.keras         ← Model LSTM terlatih
+  model_results.json          ← Hasil evaluasi model
+  web\
+    index.php                 ← Dashboard utama
+    patient.php               ← Detail per pasien
+    predict.php               ← Prediksi manual
+    about.php                 ← Tentang sistem
+    api_client.php            ← Koneksi PHP ke FastAPI
+    assets\style.css          ← Tampilan web
+
+
+================================================================
+  GLUCAST © 2026 | Dataset: OhioT1DM | Model: LSTM
+================================================================

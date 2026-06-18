@@ -1,0 +1,26 @@
+{
+  "RNN": {
+    "RMSE (mg/dL)": 21.24,
+    "MAE (mg/dL)": 15.25,
+    "MAPE (%)": 10.06,
+    "Sensitivitas Hypo (%)": 3.38,
+    "Spesifisitas (%)": 99.81,
+    "Zone Accuracy (%)": 87.82
+  },
+  "LSTM": {
+    "RMSE (mg/dL)": 21.78,
+    "MAE (mg/dL)": 15.43,
+    "MAPE (%)": 10.09,
+    "Sensitivitas Hypo (%)": 11.11,
+    "Spesifisitas (%)": 99.57,
+    "Zone Accuracy (%)": 88.27
+  },
+  "GRU": {
+    "RMSE (mg/dL)": 24.82,
+    "MAE (mg/dL)": 18.8,
+    "MAPE (%)": 11.26,
+    "Sensitivitas Hypo (%)": 7.73,
+    "Spesifisitas (%)": 99.64,
+    "Zone Accuracy (%)": 85.33
+  }
+}
