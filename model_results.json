@@ -1,26 +1,26 @@
 {
   "RNN": {
-    "RMSE (mg/dL)": 21.24,
-    "MAE (mg/dL)": 15.25,
-    "MAPE (%)": 10.06,
-    "Sensitivitas Hypo (%)": 3.38,
-    "Spesifisitas (%)": 99.81,
-    "Zone Accuracy (%)": 87.82
+    "RMSE (mg/dL)": 21.13,
+    "MAE (mg/dL)": 14.87,
+    "MAPE (%)": 9.89,
+    "Sensitivitas Hypo (%)": 21.26,
+    "Spesifisitas (%)": 99.4,
+    "Zone Accuracy (%)": 88.88
   },
   "LSTM": {
-    "RMSE (mg/dL)": 21.78,
-    "MAE (mg/dL)": 15.43,
-    "MAPE (%)": 10.09,
-    "Sensitivitas Hypo (%)": 11.11,
-    "Spesifisitas (%)": 99.57,
-    "Zone Accuracy (%)": 88.27
+    "RMSE (mg/dL)": 20.87,
+    "MAE (mg/dL)": 14.59,
+    "MAPE (%)": 9.53,
+    "Sensitivitas Hypo (%)": 30.43,
+    "Spesifisitas (%)": 99.17,
+    "Zone Accuracy (%)": 89.0
   },
   "GRU": {
-    "RMSE (mg/dL)": 24.82,
-    "MAE (mg/dL)": 18.8,
-    "MAPE (%)": 11.26,
-    "Sensitivitas Hypo (%)": 7.73,
-    "Spesifisitas (%)": 99.64,
-    "Zone Accuracy (%)": 85.33
+    "RMSE (mg/dL)": 22.43,
+    "MAE (mg/dL)": 16.45,
+    "MAPE (%)": 10.31,
+    "Sensitivitas Hypo (%)": 13.04,
+    "Spesifisitas (%)": 99.54,
+    "Zone Accuracy (%)": 87.34
   }
 }

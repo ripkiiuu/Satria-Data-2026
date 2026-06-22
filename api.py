@@ -21,7 +21,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DATA_DIR   = r"d:\ABOUT PRIMA\LOMBA\SATRIA DATA"
+DATA_DIR   = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(DATA_DIR, "glucast_model.keras")
 LOOKBACK   = 48
 FEATURES   = ["value_norm","roc_1","roc_3","rolling_mean_6",
