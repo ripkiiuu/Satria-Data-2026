@@ -1,0 +1,13 @@
+.vercel
+.env*
+
+# Lingkungan & cache lokal
+.venv/
+__pycache__/
+*.py[cod]
+
+# Arsip besar (GitHub menolak file > 100 MB)
+*.zip
+
+# Data hasil impor & riwayat prediksi runtime
+storage/*.lock

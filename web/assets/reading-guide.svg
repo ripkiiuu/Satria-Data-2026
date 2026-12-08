@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 240" fill="none">
+  <rect x="1" y="1" width="518" height="238" rx="8" fill="#F4F0E6" stroke="#D8D3C7"/>
+  <path d="M35 175H485M35 120H485M35 65H485" stroke="#D8D3C7"/>
+  <path d="M45 151C84 155 82 101 120 107S159 155 195 132 218 78 254 93 293 123 320 106" stroke="#24594D" stroke-width="4" stroke-linecap="round"/>
+  <path d="M320 106Q368 85 414 100" stroke="#24594D" stroke-width="3" stroke-dasharray="5 8"/>
+  <circle cx="320" cy="106" r="6" fill="#24594D"/>
+  <circle cx="414" cy="100" r="8" fill="#F4F0E6" stroke="#24594D" stroke-width="3"/>
+  <path d="M320 125V190M414 120V190" stroke="#928D80"/>
+  <text x="35" y="32" fill="#5F665E" font-family="sans-serif" font-size="12">ILLUSTRATION · BUKAN DATA PASIEN</text>
+  <text x="280" y="213" fill="#24594D" font-family="sans-serif" font-size="13">Terukur</text>
+  <text x="383" y="213" fill="#24594D" font-family="sans-serif" font-size="13">Perkiraan</text>
+</svg>

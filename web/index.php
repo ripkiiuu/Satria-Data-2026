@@ -1,227 +1,312 @@
 <?php
-require_once 'api_client.php';
+declare(strict_types=1);
+require_once __DIR__ . '/bootstrap.php';
 
-$status   = api_status();
-$patients = api_get('/patients');
-$results  = [];
+/* Landing page publik. Semua angka diambil dari artefak project (bukan karangan). */
+$user = current_user();
+$appUrl = $user ? (is_admin() ? '/admin/dashboard.php' : '/patient/dashboard.php') : '/login.php';
 
-if (!isset($patients['error'])) {
-    foreach ($patients['patients'] as $pid => $splits) {
-        $split = in_array('testing', $splits) ? 'testing' : 'training';
-        $data  = api_get("/patient/$pid/glucose?split=$split&limit=48");
-        if (!isset($data['error'])) {
-            $last  = end($data['values']);
-            $results[$pid] = [
-                'last_glucose' => $last,
-                'stats'        => $data['stats'],
-                'weight'       => $data['weight'],
-                'insulin_type' => $data['insulin_type'],
-                'zone_class'   => glucose_zone_class($last),
-            ];
+/* ── Cuplikan data asli (pasien 559, 6 jam terakhir data testing) ─────── */
+$sample = json_decode((string) @file_get_contents(__DIR__ . '/assets/landing-sample.json'), true) ?: [];
+$vals   = array_map('floatval', $sample['values'] ?? []);
+$times  = $sample['timestamps'] ?? [];
+$pred   = isset($sample['prediction']['value']) ? (float) $sample['prediction']['value'] : null;
+
+/* ── Hasil perbandingan metode (results/evaluasi_pembanding.json) ──────── */
+$cmp = json_decode((string) @file_get_contents(dirname(__DIR__) . '/results/evaluasi_pembanding.json'), true) ?: [];
+$overall = $cmp['overall'] ?? [];
+$methods = $cmp['methods'] ?? [];
+$nTest   = (int) ($overall['persistence']['n'] ?? 0);
+$maxRmse = 0.0;
+foreach ($overall as $m) { $maxRmse = max($maxRmse, (float) ($m['RMSE'] ?? 0)); }
+$fmt = static fn (float $v, int $d = 1): string => number_format($v, $d, ',', '.');
+
+/** Grafik SVG statis: garis terukur, pita target 70–180, garis putus menuju titik perkiraan. */
+function landing_chart(array $vals, array $times, ?float $pred): string
+{
+    if (count($vals) < 2) {
+        return '';
+    }
+    $W = 640; $H = 300; $l = 44; $r = 72; $t = 18; $b = 30;
+    $steps = count($vals) - 1 + ($pred !== null ? 6 : 0);
+    $yMin = 40.0;
+    $yMax = max(260.0, ceil((max($vals) + 20) / 20) * 20);
+    $x = static fn (float $i): float => $l + $i / $steps * ($W - $l - $r);
+    $y = static fn (float $v): float => $t + (1 - ($v - $yMin) / ($yMax - $yMin)) * ($H - $t - $b);
+
+    $svg = '<svg viewBox="0 0 ' . $W . ' ' . $H . '" role="img" aria-label="Grafik gula darah 6 jam terakhir pasien 559 dan satu titik perkiraan 30 menit ke depan">';
+    // pita target
+    $svg .= sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#E6F3EC"/>', $l, $y(180), $W - $l - $r, $y(70) - $y(180));
+    // garis bantu
+    foreach ([70, 180, 250] as $g) {
+        $svg .= sprintf('<line x1="%.1f" x2="%.1f" y1="%.1f" y2="%.1f" stroke="%s" stroke-width="1" %s/>', $l, $W - $r, $y($g), $y($g), $g === 250 ? '#E3E1DA' : '#B9DCC8', $g === 250 ? 'stroke-dasharray="2 4"' : '');
+        $svg .= sprintf('<text x="%.1f" y="%.1f" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#6B7077" text-anchor="end">%d</text>', $l - 8, $y($g) + 3.5, $g);
+    }
+    // label waktu (tiap 2 jam)
+    foreach ($vals as $i => $_) {
+        if ($i % 24 === 0 || $i === count($vals) - 1) {
+            $svg .= sprintf('<text x="%.1f" y="%d" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#6B7077" text-anchor="middle">%s</text>', $x($i), $H - 9, htmlspecialchars((string) ($times[$i] ?? '')));
         }
     }
+    // garis terukur
+    $pts = [];
+    foreach ($vals as $i => $v) { $pts[] = sprintf('%.1f,%.1f', $x($i), $y($v)); }
+    $svg .= '<polyline points="' . implode(' ', $pts) . '" fill="none" stroke="#111418" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>';
+    $lastI = count($vals) - 1; $lastV = end($vals);
+    $svg .= sprintf('<circle cx="%.1f" cy="%.1f" r="4" fill="#111418"/>', $x($lastI), $y($lastV));
+    // garis "sekarang"
+    $svg .= sprintf('<line x1="%1$.1f" x2="%1$.1f" y1="%2$d" y2="%3$d" stroke="#111418" stroke-width="1" stroke-dasharray="1 3"/>', $x($lastI), $t, $H - $b);
+    $svg .= sprintf('<text x="%.1f" y="%d" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#111418" text-anchor="end">sekarang</text>', $x($lastI) - 6, $t + 10);
+    if ($pred !== null) {
+        $px = $x($lastI + 6); $py = $y($pred);
+        $svg .= sprintf('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#2F3FE0" stroke-width="2.25" stroke-dasharray="5 4"/>', $x($lastI), $y($lastV), $px, $py);
+        $svg .= sprintf('<circle cx="%.1f" cy="%.1f" r="6.5" fill="#fff" stroke="#2F3FE0" stroke-width="2.5"/>', $px, $py);
+        $svg .= sprintf('<text x="%.1f" y="%.1f" font-family="JetBrains Mono, monospace" font-size="11" fill="#2F3FE0">+30 mnt</text>', $px + 10, $py - 8);
+        $svg .= sprintf('<text x="%.1f" y="%.1f" font-family="JetBrains Mono, monospace" font-size="11" fill="#2F3FE0" font-weight="700">%s</text>', $px + 10, $py + 8, number_format($pred, 1, ',', '.'));
+    }
+    return $svg . '</svg>';
 }
-
-$total   = count($results);
-$normal  = count(array_filter($results, fn($r) => $r['zone_class'] === 'normal'));
-$warning = count(array_filter($results, fn($r) => $r['zone_class'] === 'warning'));
-$danger  = count(array_filter($results, fn($r) => $r['zone_class'] === 'danger'));
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GLUCAST — Dashboard Pemantauan Gula Darah</title>
-    <link rel="stylesheet" href="assets/style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#F7F6F2">
+    <meta name="description" content="GLUCAST memperkirakan gula darah 30 menit ke depan dari data CGM 4 jam terakhir, lengkap dengan alasannya.">
+    <title>GLUCAST — Gula darah 30 menit lebih awal</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/assets/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/assets/glucast.css?v=<?= ASSET_VERSION ?>">
 </head>
-<body>
+<body class="lp">
+<a class="skip-link" href="#konten">Lewati ke konten utama</a>
 
-<nav class="navbar">
-    <a href="index.php" class="navbar-brand">
-        <div class="navbar-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
-                <polyline points="2,12 6,12 8,5 10,19 12,12 16,12 18,12 22,12"/>
-            </svg>
-        </div>
-        <div>
-            <div class="navbar-name">GLUCAST</div>
-            <div class="navbar-tagline">Sistem Deteksi Dini Anomali Glikemik</div>
-        </div>
-    </a>
-    <div class="navbar-nav">
-        <a href="index.php"   class="nav-link active">Beranda</a>
-        <a href="predict.php" class="nav-link">Prediksi</a>
-        <a href="about.php"   class="nav-link">Tentang</a>
-    </div>
-</nav>
-
-<div class="container">
-
-    <?php if (!$status['online']): ?>
-    <div class="alert alert-danger">
-        <span class="alert-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-        </span>
-        <div>
-            <strong>Server AI tidak aktif.</strong><br>
-            Jalankan: <code>python -m uvicorn api:app --reload --port 8000</code>
-        </div>
-    </div>
-    <?php elseif (!$status['model_loaded']): ?>
-    <div class="alert alert-warning">
-        <span class="alert-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </span>
-        <div><strong>Model AI belum dimuat.</strong> Prediksi berjalan dalam mode demonstrasi.</div>
-    </div>
-    <?php endif; ?>
-
-    <div class="page-header">
-        <h1>Dashboard Pemantauan Pasien</h1>
-        <p>Pemantauan kadar gula darah 6 pasien diabetes berbasis model LSTM — Dataset OhioT1DM 2020</p>
-    </div>
-
-    <div class="stat-grid">
-        <div class="stat-card">
-            <div class="stat-card-header">
-                <div class="stat-label">Total Pasien</div>
-                <div class="stat-badge blue">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-                </div>
-            </div>
-            <div class="stat-value"><?= $total ?></div>
-            <div class="stat-desc">OhioT1DM Dataset</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-card-header">
-                <div class="stat-label">Kondisi Normal</div>
-                <div class="stat-badge green">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22,4 12,14.01 9,11.01"/></svg>
-                </div>
-            </div>
-            <div class="stat-value green"><?= $normal ?></div>
-            <div class="stat-desc">Glukosa 70–180 mg/dL</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-card-header">
-                <div class="stat-label">Perlu Perhatian</div>
-                <div class="stat-badge orange">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                </div>
-            </div>
-            <div class="stat-value orange"><?= $warning ?></div>
-            <div class="stat-desc">Di luar rentang normal</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-card-header">
-                <div class="stat-label">Kondisi Kritis</div>
-                <div class="stat-badge red">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                </div>
-            </div>
-            <div class="stat-value red"><?= $danger ?></div>
-            <div class="stat-desc">Memerlukan penanganan segera</div>
-        </div>
-    </div>
-
-    <div class="section-title">Daftar Pasien</div>
-
-    <?php if (isset($patients['error'])): ?>
-    <div class="alert alert-danger">
-        <span class="alert-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-        </span>
-        <div><?= htmlspecialchars($patients['error']) ?></div>
-    </div>
-    <?php else: ?>
-    <div class="patient-list">
-        <?php foreach ($results as $pid => $r):
-            $zc    = $r['zone_class'];
-            $color = zone_color($zc);
-            $label = match(true) {
-                $zc === 'normal'           => 'Normal',
-                $r['last_glucose'] < 54    => 'Kritis Rendah',
-                $r['last_glucose'] < 70    => 'Hipoglikemia',
-                $r['last_glucose'] <= 180  => 'Normal',
-                $r['last_glucose'] <= 250  => 'Hiperglikemia',
-                default                    => 'Kritis Tinggi',
-            };
-            $pill_cls = match($zc) {
-                'normal'  => 'status-normal',
-                'warning' => 'status-warning',
-                default   => 'status-danger',
-            };
-        ?>
-        <a href="patient.php?id=<?= urlencode($pid) ?>" class="patient-row">
-            <div class="patient-avatar">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-            </div>
-            <div class="patient-info">
-                <div class="patient-name">Pasien <?= htmlspecialchars($pid) ?></div>
-                <div class="patient-meta">
-                    <?php /* weight=99 adalah placeholder anonim di dataset OhioT1DM */ ?>
-                    Insulin: <?= htmlspecialchars($r['insulin_type'] ?? '–') ?> &nbsp;&middot;&nbsp;
-                    Rata-rata: <?= format_glucose($r['stats']['mean'] ?? 0) ?> mg/dL
-                </div>
-            </div>
-            <div class="patient-right">
-                <span class="status-pill <?= $pill_cls ?>">
-                    <span class="dot"></span>
-                    <?= $label ?>
-                </span>
-                <div class="glucose-num <?= $color ?>">
-                    <div class="val"><?= format_glucose($r['last_glucose']) ?></div>
-                    <div class="unit">mg/dL</div>
-                </div>
-                <span class="arrow-link">&#8250;</span>
-            </div>
+<header class="lp-nav">
+    <div class="lp-wrap">
+        <a class="brand" href="/" aria-label="GLUCAST, beranda">
+            <span class="brand-mark" aria-hidden="true"><img src="/assets/glucast-mark.svg" width="34" height="34" alt=""></span>
+            <span class="brand-text"><span class="brand-word" translate="no">GLUCAST</span></span>
         </a>
-        <?php endforeach; ?>
+        <nav class="lp-nav-links" aria-label="Bagian halaman">
+            <a href="#masalah">Masalah</a>
+            <a href="#cara-kerja">Cara kerja</a>
+            <a href="#bukti">Bukti</a>
+            <a href="#untuk-siapa">Untuk siapa</a>
+        </nav>
+        <a class="btn btn-primary btn-sm" href="<?= h($appUrl) ?>"><?= $user ? 'Buka dashboard' : 'Masuk' ?> <?= icon('arrow', 14) ?></a>
     </div>
-    <?php endif; ?>
+</header>
 
-    <div class="section-title">Panduan Zona Glikemik</div>
-    <div class="zone-grid">
-        <div class="zone-card">
-            <div class="zone-card-title">
-                <span class="zone-indicator" style="background:var(--red)"></span>
-                Kritis Rendah
+<main id="konten">
+    <!-- HERO -->
+    <section class="lp-hero">
+        <div class="lp-wrap lp-hero-grid">
+            <div>
+                <p class="lp-kicker">Prototipe riset · <b>Satria Data 2026</b></p>
+                <h1 class="lp-h1">Gula darah Anda, <span>30&nbsp;menit lebih&nbsp;awal.</span></h1>
+                <p class="lp-lede">GLUCAST membaca catatan CGM 4 jam terakhir (gula darah, makanan, insulin, detak jantung, dan langkah) lalu memperkirakan angkanya setengah jam ke depan, lengkap dengan alasannya.</p>
+                <div class="lp-cta">
+                    <a class="btn btn-primary btn-lg" href="<?= h($appUrl) ?>"><?= $user ? 'Buka dashboard' : 'Coba demo' ?> <?= icon('arrow', 16) ?></a>
+                    <a class="btn btn-secondary btn-lg" href="#cara-kerja">Lihat cara kerja</a>
+                </div>
+                <p class="lp-note">Akun demo tersedia di halaman masuk. Tidak perlu mendaftar.</p>
             </div>
-            <div class="zone-card-range" style="color:var(--red)">Di bawah 54 mg/dL</div>
-            <div class="zone-card-desc">Hipoglikemia berat. Segera konsumsi glukosa dan hubungi dokter.</div>
+
+            <?php if ($vals): ?>
+            <figure class="lp-figure">
+                <figcaption class="lp-figure-head">
+                    <span><b>Pasien 559</b> · data uji OhioT1DM</span>
+                    <span><?= h(($times[0] ?? '') . '–' . (end($times) ?: '')) ?></span>
+                </figcaption>
+                <?= landing_chart($vals, $times, $pred) ?>
+                <div class="lp-figure-foot">
+                    <div><span>Terukur</span><strong><?= h($fmt((float) end($vals), 0)) ?> <small>mg/dL</small></strong></div>
+                    <div class="is-pred"><span>Perkiraan +30 mnt</span><strong><?= $pred !== null ? h($fmt($pred)) : '—' ?> <small>mg/dL</small></strong></div>
+                    <div><span>Status</span><strong style="color:var(--normal-ink)">Normal</strong></div>
+                </div>
+            </figure>
+            <?php endif; ?>
         </div>
-        <div class="zone-card">
-            <div class="zone-card-title">
-                <span class="zone-indicator" style="background:var(--orange)"></span>
-                Hipoglikemia
+    </section>
+
+    <!-- 01 MASALAH -->
+    <section class="lp-section" id="masalah">
+        <div class="lp-wrap">
+            <div class="lp-sec-head">
+                <span class="lp-sec-num">01 / Masalah</span>
+                <div>
+                    <h2 class="lp-h2">Penderitanya banyak. Datanya jarang dibaca ke depan.</h2>
+                    <p class="lp-sec-lede">Kebanyakan pasien hanya tahu gula darahnya saat mengukur. Penurunan berbahaya sering baru terasa setelah gejala muncul.</p>
+                </div>
             </div>
-            <div class="zone-card-range" style="color:var(--orange)">54 – 70 mg/dL</div>
-            <div class="zone-card-desc">Kadar rendah. Konsumsi makanan/minuman manis segera.</div>
-        </div>
-        <div class="zone-card">
-            <div class="zone-card-title">
-                <span class="zone-indicator" style="background:var(--green)"></span>
-                Normal
+            <div class="lp-facts">
+                <div class="lp-fact">
+                    <strong>19,5 jt</strong>
+                    <p>orang dewasa Indonesia hidup dengan diabetes, terbanyak ke-5 di dunia.</p>
+                    <cite>IDF Diabetes Atlas, edisi ke-10 (2021)</cite>
+                </div>
+                <div class="lp-fact">
+                    <strong>3–4×</strong>
+                    <p>cek glukometer per hari pada pemantauan mandiri. Di antara pengukuran, tidak ada data sama sekali.</p>
+                    <cite>Pemantauan glukosa mandiri (SMBG)</cite>
+                </div>
+                <div class="lp-fact">
+                    <strong>288×</strong>
+                    <p>pembacaan per hari dari CGM, tiap 5 menit. Cukup rapat untuk memperkirakan arah berikutnya.</p>
+                    <cite>Interval CGM pada dataset OhioT1DM</cite>
+                </div>
             </div>
-            <div class="zone-card-range" style="color:var(--green)">70 – 180 mg/dL</div>
-            <div class="zone-card-desc">Kadar gula dalam rentang aman. Pertahankan pola hidup sehat.</div>
         </div>
-        <div class="zone-card">
-            <div class="zone-card-title">
-                <span class="zone-indicator" style="background:var(--orange)"></span>
-                Hiperglikemia
+    </section>
+
+    <!-- 02 CARA KERJA -->
+    <section class="lp-section" id="cara-kerja">
+        <div class="lp-wrap">
+            <div class="lp-sec-head">
+                <span class="lp-sec-num">02 / Cara kerja</span>
+                <div>
+                    <h2 class="lp-h2">Tiga langkah, satu angka yang bisa dijelaskan.</h2>
+                </div>
             </div>
-            <div class="zone-card-range" style="color:var(--orange)">180 – 250 mg/dL</div>
-            <div class="zone-card-desc">Kadar tinggi. Perhatikan pola makan dan aktivitas fisik.</div>
+            <div class="lp-steps">
+                <div class="lp-step">
+                    <span class="lp-step-num">01</span>
+                    <h3>Baca 4 jam terakhir</h3>
+                    <p>48 titik data, tiap 5 menit, dari enam jenis catatan.</p>
+                    <div class="lp-step-vis"><div class="lp-chips"><span>gula darah</span><span>karbohidrat</span><span>insulin bolus</span><span>insulin basal</span><span>detak jantung</span><span>langkah</span></div></div>
+                </div>
+                <div class="lp-step">
+                    <span class="lp-step-num">02</span>
+                    <h3>Hitung dengan LSTM</h3>
+                    <p>Jaringan saraf LSTM yang dilatih pada data 6 pasien menghasilkan satu nilai untuk 30 menit ke depan.</p>
+                    <div class="lp-step-vis">
+                        <svg viewBox="0 0 260 96" aria-hidden="true">
+                            <?php for ($i = 0; $i < 12; $i++): ?><rect x="<?= 4 + $i * 9 ?>" y="<?= 30 + (int) (18 * sin($i / 2)) ?>" width="6" height="<?= 40 - (int) (18 * sin($i / 2)) ?>" fill="#111418"/><?php endfor; ?>
+                            <text x="132" y="56" font-family="JetBrains Mono, monospace" font-size="13" fill="#6B7077">→</text>
+                            <rect x="156" y="26" width="58" height="44" fill="none" stroke="#111418"/>
+                            <text x="185" y="53" font-family="JetBrains Mono, monospace" font-size="11" fill="#111418" text-anchor="middle">LSTM</text>
+                            <text x="224" y="56" font-family="JetBrains Mono, monospace" font-size="13" fill="#6B7077">→</text>
+                            <circle cx="249" cy="48" r="7" fill="#fff" stroke="#2F3FE0" stroke-width="2.5"/>
+                        </svg>
+                    </div>
+                </div>
+                <div class="lp-step">
+                    <span class="lp-step-num">03</span>
+                    <h3>Jelaskan alasannya</h3>
+                    <p>SHAP menunjukkan data mana yang paling mendorong angka naik atau turun, dalam bahasa sehari-hari.</p>
+                    <div class="lp-step-vis">
+                        <svg viewBox="0 0 260 96" aria-hidden="true">
+                            <line x1="130" x2="130" y1="4" y2="92" stroke="#111418"/>
+                            <rect x="130" y="12" width="92" height="14" fill="#D99A2B"/><text x="4" y="23" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#4A4F55">karbohidrat</text>
+                            <rect x="74" y="40" width="56" height="14" fill="#2F3FE0"/><text x="4" y="51" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#4A4F55">basal</text>
+                            <rect x="130" y="68" width="40" height="14" fill="#D99A2B"/><text x="4" y="79" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#4A4F55">bolus</text>
+                        </svg>
+                    </div>
+                </div>
+            </div>
         </div>
+    </section>
+
+    <!-- 03 KONVENSIONAL VS GLUCAST -->
+    <section class="lp-section lp-section--ink" aria-labelledby="banding-title">
+        <div class="lp-wrap">
+            <div class="lp-sec-head">
+                <span class="lp-sec-num">03 / Dibanding cara biasa</span>
+                <div>
+                    <h2 class="lp-h2" id="banding-title">Dari “tahu saat diukur” ke “tahu sebelum terjadi”.</h2>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table class="lp-compare">
+                    <thead><tr><th scope="col">Aspek</th><th scope="col">Glukometer konvensional</th><th scope="col">GLUCAST</th></tr></thead>
+                    <tbody>
+                        <tr><td>Frekuensi data</td><td>3–4 kali tusuk jari per hari</td><td>Tiap 5 menit dari CGM</td></tr>
+                        <tr><td>Yang diketahui</td><td>Nilai saat diukur</td><td>Nilai sekarang + perkiraan 30 menit</td></tr>
+                        <tr><td>Hipoglikemia</td><td>Diketahui setelah gejala atau saat diukur</td><td>Peringatan bila perkiraan &lt; 70 mg/dL</td></tr>
+                        <tr><td>Data yang dibaca</td><td>Glukosa saja, dibaca sendiri</td><td>Glukosa, makanan, insulin, jantung, langkah</td></tr>
+                        <tr><td>Penjelasan</td><td>Ditafsirkan sendiri</td><td>Faktor utama ditampilkan per perkiraan</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- 04 BUKTI -->
+    <section class="lp-section" id="bukti">
+        <div class="lp-wrap">
+            <div class="lp-sec-head">
+                <span class="lp-sec-num">04 / Bukti</span>
+                <div>
+                    <h2 class="lp-h2">Diuji pada <?= $nTest ? h(number_format($nTest, 0, ',', '.')) : 'ribuan' ?> jendela data yang belum pernah dilihat model.</h2>
+                    <p class="lp-sec-lede">Rata-rata galat (RMSE, mg/dL) perkiraan 30 menit. Semakin pendek batang, semakin akurat. Semua metode diuji pada data yang sama.</p>
+                </div>
+            </div>
+            <?php if ($overall): ?>
+            <div class="lp-bars">
+                <?php foreach ($overall as $key => $m):
+                    $isUs = ($methods[$key]['jenis'] ?? '') === 'glucast';
+                    $w = $maxRmse > 0 ? (float) $m['RMSE'] / $maxRmse * 100 : 0;
+                ?>
+                <div class="lp-bar<?= $isUs ? ' is-us' : '' ?>">
+                    <span class="lp-bar-name"><b><?= h((string) ($methods[$key]['nama'] ?? $key)) ?></b><small><?= $isUs ? 'GLUCAST' : 'metode konvensional' ?></small></span>
+                    <span class="lp-bar-track" aria-hidden="true"><span class="lp-bar-fill" style="display:block;width:<?= h(number_format($w, 1, '.', '')) ?>%"></span></span>
+                    <span class="lp-bar-val"><?= h($fmt((float) $m['RMSE'], 2)) ?></span>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <p class="lp-honest"><strong>Catatan jujur:</strong> GLUCAST <?= h($fmt((float) ($overall['lstm']['peningkatan_vs_persistence_pct'] ?? 0))) ?>% lebih akurat daripada menganggap gula darah tetap,
+                tetapi hanya sedikit di atas regresi linear. Nilai tambahnya ada pada enam jenis data yang dibaca sekaligus dan penjelasan untuk setiap perkiraan.</p>
+            <?php endif; ?>
+        </div>
+    </section>
+
+    <!-- 05 UNTUK SIAPA -->
+    <section class="lp-section" id="untuk-siapa">
+        <div class="lp-wrap">
+            <div class="lp-sec-head">
+                <span class="lp-sec-num">05 / Untuk siapa</span>
+                <div><h2 class="lp-h2">Dua ruang, satu data.</h2></div>
+            </div>
+            <div class="lp-who">
+                <div class="lp-who-card">
+                    <h3>Pasien</h3>
+                    <ul>
+                        <li>Angka sekarang dan perkiraan 30 menit, dalam satu layar</li>
+                        <li>Grafik 6 jam terakhir, tanpa istilah teknis</li>
+                        <li>Alasan perkiraan dalam bahasa sehari-hari</li>
+                    </ul>
+                    <a class="btn btn-secondary" href="/login.php">Masuk sebagai pasien <?= icon('arrow', 14) ?></a>
+                </div>
+                <div class="lp-who-card">
+                    <h3>Tenaga kesehatan</h3>
+                    <ul>
+                        <li>Daftar pasien yang perlu ditinjau lebih dulu</li>
+                        <li>Impor data CSV pasien baru dari puskesmas atau klinik</li>
+                        <li>Detail model, SHAP, dan perbandingan metode</li>
+                    </ul>
+                    <a class="btn btn-secondary" href="/login.php?mode=admin">Masuk sebagai admin <?= icon('arrow', 14) ?></a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="lp-final">
+        <div class="lp-wrap">
+            <h2 class="lp-h2">Lihat sendiri dengan data pasien demo.</h2>
+            <div class="lp-cta"><a class="btn btn-primary btn-lg" href="<?= h($appUrl) ?>"><?= $user ? 'Buka dashboard' : 'Coba demo' ?> <?= icon('arrow', 16) ?></a></div>
+            <p class="lp-note">Prototipe riset. Bukan alat diagnosis dan tidak menggantikan penilaian tenaga medis.</p>
+        </div>
+    </section>
+</main>
+
+<footer class="lp-footer">
+    <div class="lp-wrap">
+        <span><span translate="no">GLUCAST</span> · Satria Data 2026</span>
+        <span>Data: OhioT1DM (Marling &amp; Bunescu, 2020)</span>
     </div>
-
-</div>
-
-<div class="footer">
-    GLUCAST &copy; 2026 &nbsp;&ndash;&nbsp; Sistem Deteksi Dini Anomali Glikemik berbasis LSTM &nbsp;&ndash;&nbsp; Dataset: OhioT1DM
-</div>
-
+</footer>
 </body>
 </html>

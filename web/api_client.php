@@ -1,97 +1,81 @@
 <?php
-define('API_BASE', 'http://localhost:8000');
-define('API_TIMEOUT', 10);
+/**
+ * Klien HTTP untuk FastAPI GLUCAST.
+ * Semua panggilan dilakukan dari server PHP, bukan dari browser, sehingga
+ * cookie sesi & pembatasan peran tetap berlaku.
+ */
 
-function api_get(string $endpoint): array {
+declare(strict_types=1);
+
+define('API_BASE', rtrim(getenv('GLUCAST_API_BASE') ?: 'http://127.0.0.1:8000', '/'));
+define('API_TIMEOUT', 5);
+define('API_CONNECT_TIMEOUT', 2);
+
+function api_request(string $method, string $endpoint, ?array $payload = null, ?float $timeout = null): array
+{
     $ch = curl_init(API_BASE . $endpoint);
-    curl_setopt_array($ch, [
+    $options = [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => API_TIMEOUT,
+        CURLOPT_TIMEOUT        => $timeout ?? API_TIMEOUT,
+        CURLOPT_CONNECTTIMEOUT => API_CONNECT_TIMEOUT,
         CURLOPT_HTTPHEADER     => ['Accept: application/json'],
-    ]);
+    ];
+    if ($method === 'POST') {
+        $options[CURLOPT_POST]       = true;
+        $options[CURLOPT_POSTFIELDS] = json_encode($payload ?? [], JSON_UNESCAPED_UNICODE);
+        $options[CURLOPT_HTTPHEADER] = ['Content-Type: application/json', 'Accept: application/json'];
+    }
+    curl_setopt_array($ch, $options);
+
     $body   = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err    = curl_error($ch);
     curl_close($ch);
 
-    if ($err) return ['error' => 'Tidak dapat terhubung ke server AI. Pastikan FastAPI berjalan.'];
-    if ($status !== 200) return ['error' => "Server AI error ($status)"];
-
-    $data = json_decode($body, true);
-    return $data ?? ['error' => 'Respons tidak valid dari server AI'];
-}
-
-function api_post(string $endpoint, array $payload): array {
-    $ch = curl_init(API_BASE . $endpoint);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => API_TIMEOUT,
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => json_encode($payload),
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Accept: application/json'],
-    ]);
-    $body   = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err    = curl_error($ch);
-    curl_close($ch);
-
-    if ($err) return ['error' => 'Tidak dapat terhubung ke server AI.'];
-    if ($status !== 200) {
-        $decoded = json_decode($body, true);
-        return ['error' => $decoded['detail'] ?? "Server error ($status)"];
+    if ($err) {
+        return ['error' => 'Tidak dapat terhubung ke server AI. Pastikan server FastAPI berjalan.'];
     }
 
-    $data = json_decode($body, true);
-    return $data ?? ['error' => 'Respons tidak valid'];
+    $decoded = json_decode((string) $body, true);
+    if (!is_array($decoded)) {
+        return ['error' => 'Respons tidak valid dari server AI.'];
+    }
+    if ($status === 200) {
+        return $decoded;
+    }
+    if ($status === 503) {
+        return ['error' => $decoded['detail'] ?? 'Model AI belum siap.'];
+    }
+    if ($status === 422) {
+        return ['error' => 'Data yang dikirim tidak sesuai format yang dibutuhkan model.'];
+    }
+    return ['error' => $decoded['detail'] ?? "Server AI mengembalikan error ($status)."];
 }
 
-function risk_class(string $level): string {
-    return match($level) {
-        'NORMAL'        => 'normal',
-        'HIPOGLIKEMIA',
-        'HIPERGLIKEMIA' => 'warning',
-        default         => 'danger',
-    };
+function api_get(string $endpoint, ?float $timeout = null): array
+{
+    return api_request('GET', $endpoint, null, $timeout);
 }
 
-function risk_label(string $level): string {
-    return match($level) {
-        'NORMAL'        => 'Normal',
-        'HIPOGLIKEMIA'  => 'Hipoglikemia',
-        'HIPERGLIKEMIA' => 'Hiperglikemia',
-        'KRITIS'        => 'Kritis',
-        'KRITIS TINGGI' => 'Kritis Tinggi',
-        default         => htmlspecialchars($level),
-    };
+function api_post(string $endpoint, array $payload, ?float $timeout = null): array
+{
+    return api_request('POST', $endpoint, $payload, $timeout);
 }
 
-function format_glucose(float $val): string {
-    return number_format($val, 1);
-}
-
-function glucose_zone_class(float $val): string {
-    if ($val < 70)  return 'danger';
-    if ($val > 180) return 'warning';
-    return 'normal';
-}
-
-function zone_color(string $zone_class): string {
-    return match($zone_class) {
-        'normal'  => 'green',
-        'warning' => 'orange',
-        default   => 'red',
-    };
-}
-
-function glucose_pct_bar(float $val, float $min = 40, float $max = 400): float {
-    return min(100, max(0, ($val - $min) / ($max - $min) * 100));
-}
-
-function api_status(): array {
+function api_status(): array
+{
     $r = api_get('/');
     return [
         'online'       => !isset($r['error']),
-        'model_loaded' => $r['model_loaded'] ?? false,
+        'model_loaded' => (bool) ($r['model_loaded'] ?? false),
+        'model_version'=> $r['model_version'] ?? null,
+        'model_error'  => $r['model_error'] ?? null,
+        'lookback'     => $r['lookback'] ?? null,
         'error'        => $r['error'] ?? null,
     ];
+}
+
+function api_online(): bool
+{
+    return api_status()['online'];
 }

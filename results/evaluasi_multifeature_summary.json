@@ -1,0 +1,59 @@
+{
+  "model": "LSTM 6 fitur",
+  "model_version": "lstm-6f-d5c1a322a2",
+  "generated_at": "2026-10-26T16:35:24+00:00",
+  "features": [
+    "glucose",
+    "carbs",
+    "bolus_dose",
+    "basal_rate",
+    "heart_rate",
+    "steps"
+  ],
+  "lookback_steps": 48,
+  "horizon_minutes": 30,
+  "overall": {
+    "RMSE": 19.11,
+    "MAE": 13.28,
+    "MAPE": 8.66,
+    "n": 16577
+  },
+  "per_patient": {
+    "559": {
+      "RMSE": 17.65,
+      "MAE": 12.4,
+      "MAPE": 8.36,
+      "n": 2824
+    },
+    "563": {
+      "RMSE": 18.27,
+      "MAE": 12.43,
+      "MAPE": 7.68,
+      "n": 2639
+    },
+    "570": {
+      "RMSE": 18.04,
+      "MAE": 12.9,
+      "MAPE": 6.16,
+      "n": 2826
+    },
+    "575": {
+      "RMSE": 21.84,
+      "MAE": 14.15,
+      "MAPE": 10.23,
+      "n": 2666
+    },
+    "588": {
+      "RMSE": 18.39,
+      "MAE": 12.98,
+      "MAPE": 7.63,
+      "n": 2828
+    },
+    "591": {
+      "RMSE": 20.25,
+      "MAE": 14.82,
+      "MAPE": 11.97,
+      "n": 2794
+    }
+  }
+}

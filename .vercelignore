@@ -1,0 +1,14 @@
+.git
+.venv
+__pycache__
+video-remotion
+figures
+*.zip
+*.pdf
+*.pptx
+*.ipynb
+*.jpeg
+*.png
+all_patients_glucose.csv
+glucast_model.keras
+tgt_scaler.pkl

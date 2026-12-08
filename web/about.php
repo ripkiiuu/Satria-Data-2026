@@ -1,242 +1,214 @@
-<?php require_once 'api_client.php'; $status = api_status(); ?>
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tentang Sistem — GLUCAST</title>
-    <link rel="stylesheet" href="assets/style.css">
-</head>
-<body>
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/bootstrap.php';
+require_login();
 
-<nav class="navbar">
-    <a href="index.php" class="navbar-brand">
-        <div class="navbar-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
-                <polyline points="2,12 6,12 8,5 10,19 12,12 16,12 18,12 22,12"/>
-            </svg>
+$apiStatus = api_status();
+$info      = api_get('/model/info', 10);
+$isAdmin    = is_admin();
+$user      = current_user();
+
+ui_start('Tentang sistem', 'about', 'about-page', $apiStatus);
+ui_page_header(
+    'Tentang GLUCAST',
+    'Cara kerja prediksi, sumber data, batasan, dan pengelolaan akses pada prototipe ini.',
+    $isAdmin
+        ? '<a class="btn btn-secondary" href="/admin/model.php">' . icon('cpu', 15) . ' Model & data</a>'
+        : '<a class="btn btn-primary" href="/predict.php">' . icon('pulse', 15) . ' Prediksi baru</a>'
+);
+?>
+
+<div class="grid grid--2">
+    <section class="panel" aria-labelledby="about-how-title">
+        <div class="panel-head">
+            <div>
+                <h2 class="panel-title" id="about-how-title">Cara kerja prediksi</h2>
+                <p class="panel-sub">Satu jendela input, satu nilai keluaran.</p>
+            </div>
         </div>
+        <div class="panel-body">
+            <p class="info-lede">
+                GLUCAST memakai model <strong>LSTM enam fitur</strong> untuk memperkirakan kadar glukosa
+                <strong>30 menit ke depan</strong> dari 4 jam terakhir data CGM, karbohidrat, insulin, detak jantung, dan langkah.
+            </p>
+            <hr class="divider" style="margin:16px 0;">
+            <ol class="info-lede" style="padding-left:18px;list-style:decimal;display:flex;flex-direction:column;gap:10px;">
+                <li><strong>48 langkah waktu × 6 fitur</strong> diambil — setara 4 jam pada interval 5 menit.</li>
+                <li>Nilai dinormalisasi dengan scaler yang sama seperti saat pelatihan.</li>
+                <li>LSTM menghasilkan satu nilai glukosa ternormalisasi.</li>
+                <li>Nilai dikonversi kembali ke <strong>mg/dL</strong> dan diklasifikasikan menurut ambang sistem.</li>
+                <li>Kernel SHAP menghitung kontribusi tiap langkah dan tiap fitur terhadap keluaran tersebut.</li>
+            </ol>
+            <div class="notice notice--info" style="margin-top:16px;">
+                <?= icon('info', 16) ?>
+                <div>
+                    <strong>Prediksi bukan pengukuran</strong>
+                    <p>Model tidak mengubah pengobatan. Keputusan perawatan tetap mengacu pada pengukuran aktual dan penilaian tenaga medis.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel" aria-labelledby="about-shap-title">
+        <div class="panel-head">
+            <div>
+                <h2 class="panel-title" id="about-shap-title">Penjelasan SHAP</h2>
+                <p class="panel-sub">Mengapa model memberi nilai ini?</p>
+            </div>
+            <span class="tag tag--teal">Kernel SHAP</span>
+        </div>
+        <div class="panel-body">
+            <p class="info-lede">
+                SHAP memperkirakan seberapa besar setiap bagian dari riwayat 4 jam — glukosa, karbohidrat,
+                insulin, detak jantung, dan langkah — mendorong keluaran model <strong>naik atau turun</strong>
+                dibandingkan baseline.
+            </p>
+            <p class="info-lede">
+                Baseline pada GLUCAST adalah rata-rata pola dari 40 pusat klaster jendela data testing.
+                Kontribusi dijumlahkan dengan baseline untuk merekonstruksi prediksi — selisih rekonstruksi
+                ditampilkan pada detail teknis sebagai pemeriksaan numerik.
+            </p>
+            <hr class="divider" style="margin:16px 0;">
+            <div class="kv-list" style="grid-template-columns:minmax(0,1fr);">
+                <div class="kv-item"><span class="kv-key">Penjelasan lokal</span><span class="kv-val">Untuk satu prediksi pasien tertentu. Ditampilkan pada halaman prediksi.</span></div>
+                <div class="kv-item"><span class="kv-key">Importance global</span><span class="kv-val">Rata-rata |SHAP| pada sampel jendela data. Terpisah dari penjelasan lokal.</span></div>
+                <div class="kv-item"><span class="kv-key">Bukan kausalitas</span><span class="kv-val">Kontribusi menjelaskan perilaku model, bukan sebab-akibat biologis.</span></div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid--2" style="margin-top:18px;">
+    <section class="panel" aria-labelledby="about-data-title">
+        <div class="panel-head">
+            <div>
+                <h2 class="panel-title" id="about-data-title">Data &amp; model</h2>
+                <p class="panel-sub">Sumber yang benar-benar dipakai aplikasi.</p>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="kv-list">
+                <div class="kv-item"><span class="kv-key">Dataset</span><span class="kv-val">OhioT1DM · 6 pasien anonim</span></div>
+                <div class="kv-item"><span class="kv-key">Interval</span><span class="kv-val">5 menit · CGM</span></div>
+                <div class="kv-item"><span class="kv-key">Arsitektur</span><span class="kv-val">LSTM 6 fitur (single-step)</span></div>
+                <div class="kv-item"><span class="kv-key">Fitur masukan</span><span class="kv-val">48 × 6: glukosa, karbohidrat, bolus, basal, detak jantung, langkah</span></div>
+                <div class="kv-item"><span class="kv-key">Versi model</span><span class="kv-val"><?= h((string) ($info['model_version'] ?? '—')) ?></span></div>
+                <div class="kv-item"><span class="kv-key">Status</span><span class="kv-val"><?= !empty($apiStatus['model_loaded']) ? 'Model dimuat' : 'Model belum dimuat' ?></span></div>
+            </div>
+
+            <p class="shap-note">Model memakai insulin, makanan, detak jantung, dan langkah sebagai fitur. Faktor yang tidak tercatat — misalnya stres, penyakit, atau makanan yang lupa dicatat — belum dihitung. Kontribusi SHAP bukan bukti sebab-akibat.</p>
+        </div>
+    </section>
+
+    <section class="panel" aria-labelledby="about-access-title">
+        <div class="panel-head">
+            <div>
+                <h2 class="panel-title" id="about-access-title">Peran, sesi, dan privasi</h2>
+                <p class="panel-sub">Demo dengan pembatasan di sisi server.</p>
+            </div>
+            <span class="tag">Demo</span>
+        </div>
+        <div class="panel-body">
+            <div class="rec-list">
+                <div class="rec rec--normal">
+                    <span class="rec-icon"><?= icon('shield', 15) ?></span>
+                    <div><div class="rec-title">Peran ditentukan server</div>
+                    <div class="rec-body">Peran disimpan pada sesi PHP, bukan parameter browser. Mengubah URL atau field peran tidak menaikkan hak akses.</div></div>
+                </div>
+                <div class="rec">
+                    <span class="rec-icon"><?= icon('users', 15) ?></span>
+                    <div><div class="rec-title">Pasien hanya melihat dirinya</div>
+                    <div class="rec-body">Akun pasien demo terikat pada satu ID pasien. Halaman detail dan riwayat memeriksa kepemilikan data di server.</div></div>
+                </div>
+                <div class="rec">
+                    <span class="rec-icon"><?= icon('clock', 15) ?></span>
+                    <div><div class="rec-title">Sesi dan logout</div>
+                    <div class="rec-body">Sesi kedaluwarsa setelah 60 menit tanpa aktivitas. Logout menghapus sesi; formulir memakai token CSRF.</div></div>
+                </div>
+                <div class="rec rec--warning">
+                    <span class="rec-icon"><?= icon('alert', 15) ?></span>
+                    <div><div class="rec-title">Bukan keamanan produksi</div>
+                    <div class="rec-body">Kredensial demo tertulis pada halaman masuk. Untuk produksi dibutuhkan identity provider, HTTPS, audit log, dan penyimpanan data terenkripsi.</div></div>
+                </div>
+            </div>
+            <p class="shap-note">Data pasien tidak dikirim ke browser pihak ketiga. Panggilan API dilakukan dari server PHP ke FastAPI lokal.</p>
+        </div>
+    </section>
+</div>
+
+<?php
+$cmp = null;
+$cmpPath = dirname(__DIR__) . '/results/evaluasi_pembanding.json';
+if (is_file($cmpPath)) {
+    $decoded = json_decode((string) file_get_contents($cmpPath), true);
+    $cmp = is_array($decoded) ? ($decoded['overall'] ?? null) : null;
+}
+$cmpPersist = $cmp['persistence']['RMSE'] ?? null;
+$cmpLstm    = $cmp['lstm']['RMSE'] ?? null;
+$cmpGain    = $cmp['lstm']['peningkatan_vs_persistence_pct'] ?? null;
+?>
+<section class="panel" style="margin-top:18px;" aria-labelledby="about-compare-title">
+    <div class="panel-head">
         <div>
-            <div class="navbar-name">GLUCAST</div>
-            <div class="navbar-tagline">Sistem Deteksi Dini Anomali Glikemik</div>
-        </div>
-    </a>
-    <div class="navbar-nav">
-        <a href="index.php"   class="nav-link">Beranda</a>
-        <a href="predict.php" class="nav-link">Prediksi</a>
-        <a href="about.php"   class="nav-link active">Tentang</a>
-    </div>
-</nav>
-
-<div class="container">
-
-    <div class="page-header">
-        <h1>Tentang GLUCAST</h1>
-        <p>Sistem Deteksi Dini Anomali Glikemik berbasis Kecerdasan Buatan — LSTM</p>
-    </div>
-
-    <!-- DESKRIPSI SISTEM -->
-    <div class="card" style="margin-bottom:24px;">
-        <div class="section-title">Apa itu GLUCAST?</div>
-        <div style="font-size:15px; line-height:1.85; color:var(--text);">
-            <p style="margin-bottom:12px;">
-                <strong>GLUCAST</strong> (Glucose Forecasting with LSTM) adalah sistem prediksi gula darah berbasis kecerdasan buatan
-                yang dirancang untuk membantu pengelolaan diabetes tipe 1 secara preventif — mendeteksi risiko hipoglikemia
-                dan hiperglikemia <em>sebelum</em> kejadian berlangsung.
-            </p>
-            <p>
-                Sistem ini menerapkan arsitektur <strong>Long Short-Term Memory (LSTM)</strong> —
-                jaringan saraf tiruan yang dirancang khusus untuk mengenali pola pada data deret waktu —
-                guna memprediksi kadar gula darah <strong>30 menit ke depan</strong>
-                berdasarkan riwayat 4 jam (48 pengukuran) sebelumnya.
-            </p>
+            <h2 class="panel-title" id="about-compare-title">Konvensional vs GLUCAST</h2>
+            <p class="panel-sub">Perbedaan pemantauan gula darah cara biasa dengan pemantauan berbasis prediksi.</p>
         </div>
     </div>
-
-    <!-- CARA KERJA -->
-    <div class="section-title">Alur Kerja Sistem</div>
-    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:28px;">
-        <div class="card" style="text-align:center; padding:28px 20px;">
-            <div style="width:52px; height:52px; background:var(--primary-light); border-radius:12px; display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--primary);">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:26px;height:26px;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><polyline points="7,10 10,7 13,10 17,6"/></svg>
-            </div>
-            <div style="font-weight:700; font-size:15px; margin-bottom:8px;">1. Data Sensor CGM</div>
-            <div style="font-size:13px; color:var(--text-soft); line-height:1.6;">Sensor glukosa kontinu merekam kadar gula darah setiap 5 menit selama 4 jam (48 titik data)</div>
-        </div>
-        <div class="card" style="text-align:center; padding:28px 20px;">
-            <div style="width:52px; height:52px; background:var(--primary-light); border-radius:12px; display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--primary);">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:26px;height:26px;"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/></svg>
-            </div>
-            <div style="font-weight:700; font-size:15px; margin-bottom:8px;">2. Analisis LSTM</div>
-            <div style="font-size:13px; color:var(--text-soft); line-height:1.6;">Model LSTM menganalisis pola tren, laju perubahan, dan ritme harian untuk menghasilkan prediksi</div>
-        </div>
-        <div class="card" style="text-align:center; padding:28px 20px;">
-            <div style="width:52px; height:52px; background:var(--primary-light); border-radius:12px; display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--primary);">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:26px;height:26px;"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>
-            </div>
-            <div style="font-weight:700; font-size:15px; margin-bottom:8px;">3. Peringatan Dini</div>
-            <div style="font-size:13px; color:var(--text-soft); line-height:1.6;">Sistem menyajikan prediksi 30 menit ke depan beserta status risiko: Normal, Waspada, atau Kritis</div>
-        </div>
-    </div>
-
-    <!-- TABEL PERFORMA MODEL -->
-    <div class="section-title">Perbandingan Performa Model</div>
-    <div class="card" style="margin-bottom:24px;">
+    <div class="panel-body">
         <div class="table-wrap">
-            <table>
+            <table class="table table--compact">
                 <thead>
-                    <tr>
-                        <th>Metrik Evaluasi</th>
-                        <th>RNN<br><span style="font-weight:400; text-transform:none; font-size:11px;">Baseline</span></th>
-                        <th style="background:#e8f4f8; color:var(--primary-dark);">LSTM<br><span style="font-weight:400; text-transform:none; font-size:11px;">Model Utama</span></th>
-                        <th>GRU<br><span style="font-weight:400; text-transform:none; font-size:11px;">Pembanding</span></th>
-                    </tr>
+                    <tr><th scope="col">Aspek</th><th scope="col">Cara konvensional (glukometer)</th><th scope="col">GLUCAST</th></tr>
                 </thead>
                 <tbody>
-                    <tr>
-                        <td><strong>RMSE</strong> <span style="font-size:12px;color:var(--text-soft);">(error kuadrat rata-rata, &darr;)</span></td>
-                        <td>21.24 mg/dL</td>
-                        <td style="background:#f5fbfe;"><strong>21.78 mg/dL</strong></td>
-                        <td>24.82 mg/dL</td>
-                    </tr>
-                    <tr>
-                        <td><strong>MAE</strong> <span style="font-size:12px;color:var(--text-soft);">(rata-rata selisih absolut, &darr;)</span></td>
-                        <td>15.25 mg/dL</td>
-                        <td style="background:#f5fbfe;"><strong>15.43 mg/dL</strong></td>
-                        <td>18.80 mg/dL</td>
-                    </tr>
-                    <tr>
-                        <td><strong>Sensitivitas Hipoglikemia</strong> <span style="font-size:12px;color:var(--text-soft);">(&uarr;)</span></td>
-                        <td>3.38%</td>
-                        <td style="background:#f5fbfe; color:var(--green); font-weight:700;">11.11% &nbsp;<span class="status-pill status-normal" style="font-size:11px;padding:2px 8px;">Terbaik</span></td>
-                        <td>7.73%</td>
-                    </tr>
-                    <tr>
-                        <td><strong>Zone Accuracy</strong> <span style="font-size:12px;color:var(--text-soft);">(&uarr;)</span></td>
-                        <td>87.82%</td>
-                        <td style="background:#f5fbfe; color:var(--green); font-weight:700;">88.27% &nbsp;<span class="status-pill status-normal" style="font-size:11px;padding:2px 8px;">Terbaik</span></td>
-                        <td>85.33%</td>
-                    </tr>
-                    <tr>
-                        <td><strong>Spesifisitas</strong> <span style="font-size:12px;color:var(--text-soft);">(&uarr;)</span></td>
-                        <td>99.08%</td>
-                        <td style="background:#f5fbfe;"><strong>99.57%</strong></td>
-                        <td>99.64%</td>
-                    </tr>
+                    <tr><td>Frekuensi data</td><td>3–4 kali tusuk jari per hari</td><td>Setiap 5 menit dari CGM (288 pembacaan/hari)</td></tr>
+                    <tr><td>Yang diketahui</td><td>Nilai saat diukur saja</td><td>Nilai sekarang + perkiraan 30 menit ke depan</td></tr>
+                    <tr><td>Peringatan hipoglikemia</td><td>Baru tahu setelah gejala atau saat diukur</td><td>Peringatan dini bila perkiraan di bawah 70 mg/dL</td></tr>
+                    <tr><td>Data yang dipertimbangkan</td><td>Glukosa saja, dibaca manual</td><td>Glukosa, karbohidrat, insulin, detak jantung, langkah</td></tr>
+                    <tr><td>Penjelasan</td><td>Diinterpretasi sendiri oleh pasien</td><td>Faktor yang paling memengaruhi ditampilkan (SHAP)</td></tr>
+                    <tr><td>Pencatatan</td><td>Buku catatan / logbook manual</td><td>Riwayat otomatis, bisa dipantau tenaga kesehatan</td></tr>
                 </tbody>
             </table>
         </div>
-        <div style="font-size:12px; color:var(--text-soft); margin-top:12px; line-height:1.7;">
-            Evaluasi dilakukan pada data testing 6 pasien OhioT1DM &bull; LOOKBACK = 48 langkah (4 jam) &bull; Prediksi 30 menit ke depan<br>
-            LSTM unggul pada <strong>Sensitivitas Hipoglikemia</strong> (3&times; lebih tinggi dari RNN) dan <strong>Zone Accuracy</strong> — dua metrik paling kritis secara klinis.
-        </div>
-    </div>
-
-    <!-- DATASET -->
-    <div class="section-title">Dataset OhioT1DM</div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:24px;">
-        <div class="card">
-            <div style="font-weight:700; font-size:14px; color:var(--primary); margin-bottom:14px; text-transform:uppercase; letter-spacing:.5px;">Statistik Dataset</div>
-            <div style="display:flex; flex-direction:column; gap:10px; font-size:14px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--gray-100);">
-                    <span style="color:var(--text-soft);">Jumlah pasien</span>
-                    <strong>6 pasien diabetes tipe 1</strong>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--gray-100);">
-                    <span style="color:var(--text-soft);">Data training</span>
-                    <strong>69.255 sampel</strong>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--gray-100);">
-                    <span style="color:var(--text-soft);">Data testing</span>
-                    <strong>15.970 sampel</strong>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0;">
-                    <span style="color:var(--text-soft);">Interval pengukuran</span>
-                    <strong>5 menit (CGM)</strong>
-                </div>
-            </div>
-        </div>
-        <div class="card">
-            <div style="font-weight:700; font-size:14px; color:var(--primary); margin-bottom:14px; text-transform:uppercase; letter-spacing:.5px;">Fitur yang Digunakan</div>
-            <div style="display:flex; flex-direction:column; gap:8px; font-size:14px; color:var(--text-soft);">
-                <div style="padding:7px 10px; background:var(--gray-50); border-radius:6px;">Nilai glukosa ternormalisasi (CGM)</div>
-                <div style="padding:7px 10px; background:var(--gray-50); border-radius:6px;">Laju perubahan 5 menit (ROC-5)</div>
-                <div style="padding:7px 10px; background:var(--gray-50); border-radius:6px;">Laju perubahan 15 menit (ROC-15)</div>
-                <div style="padding:7px 10px; background:var(--gray-50); border-radius:6px;">Rata-rata &amp; deviasi standar bergulir</div>
-                <div style="padding:7px 10px; background:var(--gray-50); border-radius:6px;">Pola waktu (sin/cos sirkadian)</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- STATUS SERVER -->
-    <div class="section-title">Status Sistem</div>
-    <div class="card" style="margin-bottom:24px;">
-        <div style="display:flex; flex-direction:column; gap:16px;">
-            <div style="display:flex; align-items:center; gap:16px;">
-                <div style="width:10px; height:10px; border-radius:50%; flex-shrink:0; background:<?= $status['online'] ? 'var(--green)' : 'var(--red)' ?>;"></div>
-                <div>
-                    <div style="font-weight:600; font-size:15px;">Server AI (FastAPI — port 8000)</div>
-                    <div style="font-size:13px; color:var(--text-soft); margin-top:2px;">
-                        <?= $status['online'] ? 'Aktif dan terhubung' : 'Tidak aktif &mdash; jalankan server FastAPI terlebih dahulu' ?>
-                    </div>
-                </div>
-                <div style="margin-left:auto;">
-                    <span class="status-pill <?= $status['online'] ? 'status-normal' : 'status-danger' ?>">
-                        <span class="dot"></span>
-                        <?= $status['online'] ? 'Online' : 'Offline' ?>
-                    </span>
-                </div>
-            </div>
-            <hr class="divider" style="margin:0;">
-            <div style="display:flex; align-items:center; gap:16px;">
-                <div style="width:10px; height:10px; border-radius:50%; flex-shrink:0; background:<?= $status['model_loaded'] ? 'var(--green)' : 'var(--orange)' ?>;"></div>
-                <div>
-                    <div style="font-weight:600; font-size:15px;">Model LSTM</div>
-                    <div style="font-size:13px; color:var(--text-soft); margin-top:2px;">
-                        <?= $status['model_loaded'] ? 'Model berhasil dimuat — siap melakukan prediksi' : 'Model belum dimuat (mode demonstrasi aktif)' ?>
-                    </div>
-                </div>
-                <div style="margin-left:auto;">
-                    <span class="status-pill <?= $status['model_loaded'] ? 'status-normal' : 'status-warning' ?>">
-                        <span class="dot"></span>
-                        <?= $status['model_loaded'] ? 'Aktif' : 'Demo' ?>
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <?php if (!$status['online']): ?>
-        <div class="alert alert-info" style="margin-top:18px; margin-bottom:0;">
-            <span class="alert-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            </span>
-            <div style="font-size:13px;">
-                Untuk mengaktifkan server AI, jalankan perintah berikut di terminal:<br>
-                <code style="display:inline-block; margin-top:6px; background:rgba(0,0,0,.06); padding:5px 10px; border-radius:5px; font-size:12px;">
-                    C:\Users\ASUS\AppData\Local\Programs\Python\Python312\python.exe -m uvicorn api:app --reload --port 8000
-                </code>
+        <?php if ($cmpPersist !== null && $cmpLstm !== null): ?>
+        <div class="notice notice--info" style="margin-top:14px;">
+            <?= icon('chart', 16) ?>
+            <div>
+                <strong>Akurasi pada data uji</strong>
+                <p>Bila nilai glukometer dianggap tetap 30 menit (cara konvensional), rata-rata galatnya <?= h(number_format((float) $cmpPersist, 1, ',', '.')) ?> mg/dL (RMSE).
+                    GLUCAST: <?= h(number_format((float) $cmpLstm, 1, ',', '.')) ?> mg/dL, sekitar <?= h(number_format((float) $cmpGain, 0, ',', '.')) ?>% lebih akurat.</p>
             </div>
         </div>
         <?php endif; ?>
+        <p class="shap-note">GLUCAST membutuhkan data CGM; tanpa CGM, glukometer tetap menjadi alat ukur utama. Prediksi tidak menggantikan pengukuran.</p>
     </div>
+</section>
 
-    <!-- PERINGATAN MEDIS -->
-    <div class="alert alert-warning">
-        <span class="alert-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </span>
-        <div>
-            <strong>Peringatan Medis</strong><br>
-            GLUCAST adalah alat bantu riset dan edukasi, <strong>bukan pengganti diagnosis atau saran medis dokter</strong>.
-            Selalu konsultasikan kondisi kesehatan dengan tenaga medis profesional. Margin error prediksi sistem ini adalah &plusmn;21 mg/dL.
+<section class="panel panel--muted" style="margin-top:18px;" aria-labelledby="about-limits-title">
+    <div class="panel-body">
+        <h2 class="section-title" id="about-limits-title" style="margin-bottom:10px;">Batasan penting</h2>
+        <div class="rec-list">
+            <div class="rec rec--warning">
+                <span class="rec-icon"><?= icon('alert', 15) ?></span>
+                <div><div class="rec-title">Bukan alat diagnosis atau peresepan</div>
+                <div class="rec-body">GLUCAST tidak menentukan diagnosis, dosis insulin, atau perubahan pengobatan. Prediksi harus dibaca bersama pengukuran aktual dan konteks klinis.</div></div>
+            </div>
+            <div class="rec">
+                <span class="rec-icon"><?= icon('info', 15) ?></span>
+                <div><div class="rec-title">Satu titik, horizon pendek</div>
+                <div class="rec-body">Model memprediksi satu nilai 30 menit, bukan lintasan panjang. Grafik tidak menggambar kurva masa depan yang tidak dihasilkan model.</div></div>
+            </div>
+            <div class="rec">
+                <span class="rec-icon"><?= icon('clock', 15) ?></span>
+                <div><div class="rec-title">Data historis</div>
+                <div class="rec-body">Timestamp pada dataset adalah tahun 2021–2022. Status "terbaru" berarti pembacaan terakhir pada record, bukan waktu nyata.</div></div>
+            </div>
         </div>
+        <p class="shap-note" style="margin-top:14px;">
+            Riwayat prediksi pada prototipe disimpan sebagai file JSON lokal di luar document root dan dibatasi 300 record terbaru.
+            Ini bukan penyimpanan rekam medis.
+        </p>
     </div>
+</section>
 
-</div>
-
-<div class="footer">
-    GLUCAST &copy; 2026 &nbsp;&ndash;&nbsp; Sistem Deteksi Dini Anomali Glikemik berbasis LSTM &nbsp;&ndash;&nbsp; Dataset: OhioT1DM
-</div>
-
-</body>
-</html>
+<?php ui_end(); ?>

@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+numpy
+pandas
+scikit-learn
+joblib
+shap==0.54.1
+tensorflow-cpu==2.21.0
