@@ -1,126 +1,190 @@
 ================================================================
   GLUCAST — Cara Menjalankan Sistem
-  Sistem Deteksi Dini Anomali Glikemik berbasis LSTM
+  Prediksi glikemik LSTM + penjelasan SHAP
 ================================================================
 
-PERSIAPAN
+CARA TERCEPAT
+-------------
+1. Klik dua kali file: jalankan_otomatis.bat
+2. Tunggu proses pemeriksaan dan kedua server menyala.
+3. Browser akan terbuka di http://localhost:8080/login.php
+4. Masuk dengan salah satu akun demo di bawah.
+
+Skrip otomatis akan:
+  - mencari Python dan PHP di komputer,
+  - memeriksa library uvicorn, fastapi, dan shap,
+  - membersihkan port 8000/8080 yang masih dipakai,
+  - menjalankan server AI (FastAPI) dan server web (PHP),
+  - menunggu API siap, lalu membuka browser.
+
+Jika model belum tersedia, jalankan dari terminal:
+  python train_multifeature_model.py
+  python evaluate_multifeature.py
+Perintah pertama melatih model 6 fitur dan menyimpan artefak ke folder
+models; perintah kedua menghitung metrik pada data testing. Notebook lama
+tidak dipakai untuk model 6 fitur.
+
+Perbandingan dengan metode konvensional (persistence, tren linear,
+regresi linear) + Clarke Error Grid + deteksi dini hipoglikemia:
+  python evaluate_baselines.py
+Hasil: results/evaluasi_pembanding.json (tampil di Admin > Model & data).
+Tanpa TensorFlow, metrik klinis LSTM dibiarkan kosong; Docker build
+menjalankan skrip ini otomatis sehingga versi deploy selalu lengkap.
+
+IMPOR DATA (ADMIN)
+------------------
+Menu Admin > Impor data. Unduh template CSV, isi data (minimal 4 jam,
+idealnya tiap 5 menit), klik Pratinjau lalu Impor. Pasien baru langsung
+muncul di daftar pasien dan bisa diprediksi.
+
+PERSYARATAN
+-----------
+  - Python 3.12 dengan paket dari requirements-hf.txt
+        pip install -r requirements-hf.txt
+  - PHP 8.1 atau lebih baru       (cek: php -v)
+  - Browser modern (Chrome/Edge/Firefox)
+
+AKUN DEMO
 ---------
-Pastikan sudah terinstall:
-  - Python 3.12  (C:\Users\ASUS\AppData\Local\Programs\Python\Python312\)
-  - PHP          (cek dengan: php -v)
-  - Library Python: uvicorn, fastapi, tensorflow, pandas, numpy, scikit-learn
+  Administrator : admin      / glucast-admin
+  Pasien 559    : pasien559  / glucast-pasien
+  Pasien 563    : pasien563  / glucast-pasien
 
-Jika belum install library Python, jalankan:
-  pip install uvicorn fastapi tensorflow pandas numpy scikit-learn
+Peran ditentukan di sisi server melalui sesi PHP. Mengubah URL atau
+parameter formulir tidak menaikkan hak akses. Akun pasien hanya dapat
+membuka data dan prediksi miliknya sendiri.
 
+Akun pasien563 disediakan untuk menguji isolasi data: prediksi Pasien 559
+tidak boleh muncul di riwayat Pasien 563.
 
-================================================================
-  LANGKAH 1 — Jalankan Server AI (FastAPI)
-================================================================
+MENJALANKAN MANUAL
+------------------
+Terminal 1 — Server AI:
+  cd "d:\ABOUT PRIMA\LOMBA\SATRIA DATA\Satria-Data-2026"
+  python -m uvicorn api:app --host 127.0.0.1 --port 8000
 
-Buka Terminal / PowerShell, lalu ketik:
+Terminal 2 — Server web:
+  cd "d:\ABOUT PRIMA\LOMBA\SATRIA DATA\Satria-Data-2026"
+  php -S localhost:8080 -t web
 
-  cd "d:\ABOUT PRIMA\LOMBA\SATRIA DATA"
+Buka:
+  http://localhost:8080/login.php
 
-  C:\Users\ASUS\AppData\Local\Programs\Python\Python312\python.exe -m uvicorn api:app --reload --port 8000
+Gunakan "localhost", bukan "127.0.0.1", agar cookie sesi konsisten
+dengan alamat yang dipakai server PHP.
 
-Jika berhasil, akan muncul:
-  INFO:     Uvicorn running on http://127.0.0.1:8000
+Untuk berhenti: tutup kedua jendela server
+("GLUCAST AI Server" dan "GLUCAST Web Server").
 
-JANGAN tutup terminal ini selama web digunakan.
+HALAMAN
+-------
+Umum:
+  /login.php              → masuk dengan akun demo
+  /about.php              → cara kerja, data, batasan, privasi
 
+Administrator:
+  /admin/dashboard.php    → ringkasan monitoring & prioritas
+  /admin/patients.php     → daftar, cari, filter pasien
+  /admin/patient.php?id=559 → detail pasien, tren, prediksi, SHAP
+  /admin/model.php        → spesifikasi model dan global SHAP
+  /predict.php?id=559     → jalankan prediksi untuk pasien
 
-================================================================
-  LANGKAH 2 — Jalankan Server Web (PHP)
-================================================================
+Pasien:
+  /patient/dashboard.php  → pembacaan terbaru, tren, prediksi terakhir
+  /patient/history.php    → riwayat prediksi milik sendiri
+  /predict.php            → prediksi baru & penjelasan SHAP
 
-Buka Terminal BARU (jangan tutup Terminal 1), lalu ketik:
+CARA KERJA PREDIKSI
+-------------------
+  - Input   : 48 langkah × 6 fitur
+              (glukosa, karbohidrat, bolus, basal, detak jantung,
+              langkah; 4 jam dengan interval 5 menit)
+  - Model   : LSTM 6 fitur, single-step
+  - Output  : satu nilai glukosa 30 menit ke depan (mg/dL)
+  - SHAP    : Kernel SHAP lokal untuk 48 × 6 = 288 nilai input
+  - Grafik  : pembacaan terukur + satu titik prediksi,
+              bukan rangkaian kurva masa depan
+  - Status  : <54, 54–69, 70–180, 181–250, >250 mg/dL
 
-  php -S localhost:8080 -t "d:\ABOUT PRIMA\LOMBA\SATRIA DATA\web"
+Sumber data:
+  - Dataset OhioT1DM, 6 pasien anonim, data testing
+  - Timestamp historis (2021–2022), bukan waktu nyata
+  - Karbohidrat, insulin, detak jantung, dan langkah berasal dari
+    catatan dataset yang sama. Data yang tidak tercatat tidak dipakai.
 
-Jika berhasil, akan muncul:
-  PHP Development Server started at http://localhost:8080
+Grafik memutus garis pada celah waktu lebih dari 5 menit agar tidak
+terlihat seperti pengukuran yang kontinu.
 
-JANGAN tutup terminal ini selama web digunakan.
+PENYIMPANAN DATA
+----------------
+  - Prediksi disimpan di storage/predictions.json (di luar web root).
+  - Maksimal 300 record terbaru, penulisan dilindungi flock.
+  - Riwayat prediksi adalah artefak demo, bukan rekam medis resmi.
+  - Tidak ada data pasien yang dikirim ke layanan pihak ketiga.
+    Panggilan API dilakukan dari server PHP ke FastAPI lokal.
 
+TROUBLESHOOTING
+---------------
+"Server AI tidak terhubung" / "AI offline"
+  Pastikan FastAPI berjalan di port 8000.
+  Cek: http://localhost:8000
 
-================================================================
-  LANGKAH 3 — Buka di Browser
-================================================================
+"Model AI belum dimuat"
+  Pastikan file berikut ada:
+    models\glucast_lstm_final.keras  (input 48 × 6)
+    models\glucast_final_scaler.pkl  (6 fitur)
+  Jalankan train_multifeature_model.py lalu evaluate_multifeature.py,
+  kemudian jalankan ulang server. Prediksi dan SHAP dinonaktifkan sampai
+  model dimuat; aplikasi tidak memakai prediksi cadangan.
 
-Buka browser (Chrome / Edge / Firefox), ketik di address bar:
+Port 8000 atau 8080 sudah dipakai
+  Tutup proses lama, atau jalankan ulang jalankan_otomatis.bat
+  (skrip menawarkan untuk membersihkan port).
 
-  http://localhost:8080
+"php is not recognized"
+  Tambahkan folder PHP ke PATH Windows, atau gunakan XAMPP.
 
-Halaman dashboard GLUCAST akan tampil.
+Halaman 419 / "Sesi kedaluwarsa"
+  Token CSRF tidak cocok. Muat ulang halaman, lalu kirim formulir lagi.
 
+Login gagal
+  Gunakan kredensial demo persis (huruf kecil). Maksimal 8 percobaan
+  dalam 5 menit per sesi.
 
-================================================================
-  HALAMAN-HALAMAN WEB
-================================================================
+Data pasien kosong
+  Pastikan file XML dataset tersedia dan server AI selesai memuatnya.
+  Cek terminal "GLUCAST AI Server" untuk pesan error.
 
-  http://localhost:8080/index.php      → Dashboard semua pasien
-  http://localhost:8080/patient.php?id=559  → Detail pasien 559
-  http://localhost:8080/patient.php?id=563  → Detail pasien 563
-  http://localhost:8080/patient.php?id=570  → Detail pasien 570
-  http://localhost:8080/patient.php?id=575  → Detail pasien 575
-  http://localhost:8080/patient.php?id=588  → Detail pasien 588
-  http://localhost:8080/patient.php?id=591  → Detail pasien 591
-  http://localhost:8080/predict.php    → Prediksi manual (input sendiri)
-  http://localhost:8080/about.php      → Tentang sistem & performa model
-
-Cek status API langsung:
-  http://localhost:8000                → Status FastAPI
-
-
-================================================================
-  CARA PREDIKSI MANUAL (untuk pasien baru)
-================================================================
-
-1. Buka http://localhost:8080/predict.php
-2. Masukkan minimal 48 nilai gula darah (4 jam, tiap 5 menit)
-   Contoh format: 120.0, 118.5, 115.0, 112.0, 110.5, ...
-3. Klik tombol "Prediksi Sekarang"
-4. Sistem akan menampilkan prediksi 30 menit ke depan + status risiko
-
-
-================================================================
-  TROUBLESHOOTING
-================================================================
-
-Masalah: "No module named uvicorn"
-Solusi : pip install uvicorn fastapi
-
-Masalah: "php is not recognized"
-Solusi : Install PHP dari https://www.php.net/downloads
-         atau tambahkan PHP ke PATH sistem
-
-Masalah: Web muncul tapi data 0 semua / "Server AI tidak aktif"
-Solusi : Pastikan Terminal 1 (FastAPI) sudah berjalan
-
-Masalah: "Model AI belum dimuat"
-Solusi : Pastikan file glucast_model.keras ada di folder:
-         d:\ABOUT PRIMA\LOMBA\SATRIA DATA\
-         Jalankan FastAPI dengan Python 3.12 (bukan Anaconda)
-
-
-================================================================
-  STRUKTUR FILE PENTING
-================================================================
-
-d:\ABOUT PRIMA\LOMBA\SATRIA DATA\
-  api.py                      ← Server AI (FastAPI + LSTM)
-  glucast_model.keras         ← Model LSTM terlatih
-  model_results.json          ← Hasil evaluasi model
+STRUKTUR FILE PENTING
+---------------------
+  api.py                       → FastAPI + model LSTM + SHAP
+  train_multifeature_model.py  → melatih model 48 × 6
+  evaluate_multifeature.py     → utilitas internal, tidak ditampilkan di web
+  jalankan_otomatis.bat        → menjalankan kedua server
+  requirements-hf.txt          → dependensi Python
+  models\
+    glucast_lstm_final.keras   → model 6 fitur (input 48 × 6)
+    glucast_final_scaler.pkl   → scaler 6 fitur
+  results\
+    global_shap.json           → cache importance global
+  storage\
+    predictions.json           → riwayat prediksi demo
   web\
-    index.php                 ← Dashboard utama
-    patient.php               ← Detail per pasien
-    predict.php               ← Prediksi manual
-    about.php                 ← Tentang sistem
-    api_client.php            ← Koneksi PHP ke FastAPI
-    assets\style.css          ← Tampilan web
+    login.php, logout.php, index.php, about.php, predict.php
+    auth.php, bootstrap.php, api_client.php
+    admin\dashboard.php, patients.php, patient.php, model.php
+    patient\dashboard.php, history.php
+    lib\clinical.php, store.php, chart.php
+    partials\ui.php, shap.php
+    assets\style.css, app.js, vendor\chart.umd.min.js
 
+CATATAN PENTING
+---------------
+GLUCAST adalah prototipe riset untuk demonstrasi. Bukan alat diagnosis,
+bukan pengganti pengukuran glukometer/CGM, dan tidak memberikan
+instruksi dosis atau perubahan pengobatan. Keputusan perawatan harus
+mengacu pada pengukuran aktual dan penilaian tenaga medis.
 
 ================================================================
-  GLUCAST © 2026 | Dataset: OhioT1DM | Model: LSTM
+  GLUCAST © 2026 | Dataset: OhioT1DM | Model: LSTM 6 fitur + SHAP
 ================================================================

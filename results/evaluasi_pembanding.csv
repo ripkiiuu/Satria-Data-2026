@@ -1,0 +1,29 @@
+Pasien,Metode,RMSE,MAE,MAPE,n
+559,Persistence (naif),22.06,15.5,10.03,2824
+559,Tren linear 30 menit,23.68,14.54,9.22,2824
+559,Regresi linear (AR-48),18.33,12.58,8.27,2824
+559,GLUCAST LSTM 6 fitur,17.65,12.4,8.36,2824
+563,Persistence (naif),20.39,14.9,9.4,2639
+563,Tren linear 30 menit,24.16,16.53,10.45,2639
+563,Regresi linear (AR-48),18.57,12.65,8.04,2639
+563,GLUCAST LSTM 6 fitur,18.27,12.43,7.68,2639
+570,Persistence (naif),18.67,13.63,6.92,2826
+570,Tren linear 30 menit,20.76,14.2,7.15,2826
+570,Regresi linear (AR-48),17.18,12.46,6.11,2826
+570,GLUCAST LSTM 6 fitur,18.04,12.9,6.16,2826
+575,Persistence (naif),25.36,17.57,12.5,2666
+575,Tren linear 30 menit,32.42,19.23,12.82,2666
+575,Regresi linear (AR-48),23.55,15.55,11.24,2666
+575,GLUCAST LSTM 6 fitur,21.84,14.15,10.23,2666
+588,Persistence (naif),21.6,15.64,9.34,2828
+588,Tren linear 30 menit,25.36,17.8,10.48,2828
+588,Regresi linear (AR-48),18.43,13.23,7.94,2828
+588,GLUCAST LSTM 6 fitur,18.39,12.98,7.63,2828
+591,Persistence (naif),24.23,17.73,13.55,2794
+591,Tren linear 30 menit,30.32,20.81,15.56,2794
+591,Regresi linear (AR-48),21.86,15.69,12.34,2794
+591,GLUCAST LSTM 6 fitur,20.25,14.82,11.97,2794
+Semua,Persistence (naif),22.15,15.82,10.27,16577
+Semua,Tren linear 30 menit,26.37,17.17,10.92,16577
+Semua,Regresi linear (AR-48),19.75,13.68,8.97,16577
+Semua,GLUCAST LSTM 6 fitur,19.11,13.28,8.66,16577
