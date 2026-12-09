@@ -30,6 +30,9 @@ COPY results/ /app/results/
 # Lengkapi perbandingan metode konvensional vs LSTM (butuh TensorFlow).
 # Tidak menggagalkan build bila gagal; hasil tersimpan tetap dipakai.
 RUN python evaluate_baselines.py || echo "[WARN] evaluate_baselines gagal, memakai hasil tersimpan"
+# Hapus halaman default Apache ("It works!") agar index.php yang tampil.
+RUN rm -f /var/www/html/index.html \
+    && printf '<IfModule mod_dir.c>\n    DirectoryIndex index.php index.html\n</IfModule>\n' > /etc/apache2/mods-available/dir.conf
 COPY web/ /var/www/html/
 # Batas upload untuk fitur impor CSV (5 MB di aplikasi).
 RUN for d in /etc/php/*/apache2/conf.d; do \
